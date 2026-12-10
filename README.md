@@ -27,7 +27,7 @@ after you set it.
 
 ```toml
 [dependencies]
-corespotlight = "0.4"
+corespotlight = "0.5"
 ```
 
 ## Quick start
@@ -84,7 +84,7 @@ Available async operations:
 
 Enable with `cargo build --features async` or add to `Cargo.toml`:
 ```toml
-corespotlight = { version = "0.4", features = ["async"] }
+corespotlight = { version = "0.5", features = ["async"] }
 ```
 
 The futures don't borrow the index, items or identifiers: the bridge retains and copies them before the call returns, so the futures are `'static`.

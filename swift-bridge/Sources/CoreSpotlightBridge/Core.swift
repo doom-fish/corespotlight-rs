@@ -106,15 +106,24 @@ func csAwaitCompletion(
     timeoutSeconds: Int32 = 30,
     work: (@escaping (NSError?) -> Void) -> Void
 ) throws {
+    final class ErrorBox: @unchecked Sendable {
+        let lock = NSLock()
+        var error: NSError?
+    }
     let semaphore = DispatchSemaphore(value: 0)
-    var completionError: NSError?
+    let box = ErrorBox()
     work { error in
-        completionError = error
+        box.lock.lock()
+        box.error = error
+        box.lock.unlock()
         semaphore.signal()
     }
     if semaphore.wait(timeout: .now() + .seconds(Int(timeoutSeconds))) == .timedOut {
         throw csBridgeNSError(code: CSR_TIMED_OUT, message: "Timed out waiting for \(label)")
     }
+    box.lock.lock()
+    let completionError = box.error
+    box.lock.unlock()
     if let completionError {
         throw completionError
     }

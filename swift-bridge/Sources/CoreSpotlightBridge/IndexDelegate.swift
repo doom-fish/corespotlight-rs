@@ -466,13 +466,22 @@ public func csSearchableIndexDelegateSimulateSearchableItemsForIdentifiers(
         }
         let delegate = try csDelegateObject(delegatePtr)
         let identifiers = try csDecodeJSON(identifiersJSON, as: [String].self)
+        final class ItemsBox: @unchecked Sendable {
+            let lock = NSLock()
+            var items: [CSSearchableItem] = []
+        }
         let semaphore = DispatchSemaphore(value: 0)
-        var fetchedItems: [CSSearchableItem] = []
+        let box = ItemsBox()
         delegate.searchableItems?(forIdentifiers: identifiers) { items in
-            fetchedItems = items
+            box.lock.lock()
+            box.items = items
+            box.lock.unlock()
             semaphore.signal()
         }
         _ = semaphore.wait(timeout: .now() + .seconds(1))
+        box.lock.lock()
+        let fetchedItems = box.items
+        box.lock.unlock()
         outJSON?.pointee = csCString(try csEncodeJSON(csRetainedItemPointers(fetchedItems)))
         return CSR_OK
     } catch let error as NSError {

@@ -286,17 +286,27 @@ public func csSearchableIndexFetchLastClientState(
             throw csBridgeNSError(code: CSR_INVALID_ARGUMENT, message: "Missing searchable index")
         }
         let index: CSSearchableIndex = csBorrow(indexPtr)
+        final class ClientStateOutcome: @unchecked Sendable {
+            let lock = NSLock()
+            var state: Data?
+            var error: NSError?
+        }
         let semaphore = DispatchSemaphore(value: 0)
-        var fetchedState: Data?
-        var completionError: NSError?
+        let outcome = ClientStateOutcome()
         index.fetchLastClientState { clientState, error in
-            fetchedState = clientState
-            completionError = error as NSError?
+            outcome.lock.lock()
+            outcome.state = clientState
+            outcome.error = error as NSError?
+            outcome.lock.unlock()
             semaphore.signal()
         }
         if semaphore.wait(timeout: .now() + .seconds(Int(timeoutSeconds))) == .timedOut {
             throw csBridgeNSError(code: CSR_TIMED_OUT, message: "Timed out waiting for fetchLastClientState")
         }
+        outcome.lock.lock()
+        let fetchedState = outcome.state
+        let completionError = outcome.error
+        outcome.lock.unlock()
         if let completionError {
             throw completionError
         }
@@ -326,21 +336,31 @@ public func csSearchableIndexFetchDataForBundleIdentifier(
             throw csBridgeNSError(code: CSR_INVALID_ARGUMENT, message: "Missing external provider arguments")
         }
         let index: CSSearchableIndex = csBorrow(indexPtr)
+        final class FetchDataOutcome: @unchecked Sendable {
+            let lock = NSLock()
+            var data = Data()
+            var error: NSError?
+        }
         let semaphore = DispatchSemaphore(value: 0)
-        var fetchedData = Data()
-        var completionError: NSError?
+        let outcome = FetchDataOutcome()
         index.fetchData(
             forBundleIdentifier: String(cString: bundleIdentifier),
             itemIdentifier: String(cString: itemIdentifier),
             contentType: csUTType(from: String(cString: contentType))
         ) { data, error in
-            fetchedData = data ?? Data()
-            completionError = error as NSError?
+            outcome.lock.lock()
+            outcome.data = data ?? Data()
+            outcome.error = error as NSError?
+            outcome.lock.unlock()
             semaphore.signal()
         }
         if semaphore.wait(timeout: .now() + .seconds(Int(timeoutSeconds))) == .timedOut {
             throw csBridgeNSError(code: CSR_TIMED_OUT, message: "Timed out waiting for fetchDataForBundleIdentifier")
         }
+        outcome.lock.lock()
+        let fetchedData = outcome.data
+        let completionError = outcome.error
+        outcome.lock.unlock()
         if let completionError {
             throw completionError
         }
